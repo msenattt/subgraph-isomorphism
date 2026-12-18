@@ -122,14 +122,14 @@ def visualize_solution(pattern, target, mapping, test_name, test_num, solution_n
 
 def visualize_basis_overview(results, algo_name):
     """
-    Сводные картинки на алгоритм: по одной фигуре на каждую группу сложности
-    (4 примера на фигуру). Каждый пример показан парой графов:
+    Сводные картинки на алгоритм: по одной фигуре на каждую группу
+    (до 4 примеров на фигуру). Каждый пример показан парой графов:
     шаблон слева, целевой граф справа с подсветкой первого решения
     (цвета вершин шаблона перенесены на образы в целевом графе).
     results — список словарей: num, group, desc, pattern, target, mapping
     (первое решение или None), n_solutions, status ("ok"/"no"/"na").
     """
-    groups = ["Лёгкие", "Средние", "Большие"]
+    groups = list(dict.fromkeys(result["group"] for result in results))
     notes = {"ok": lambda r: f"решений: {r['n_solutions']}",
              "no": lambda r: "решений нет",
              "na": lambda r: "неприменим (n < m)"}
@@ -163,6 +163,10 @@ def visualize_basis_overview(results, algo_name):
             draw_graph(ax_t, target, node_colors=target_colors,
                        title=f"целевой граф ({n_t} вершин): {notes[res['status']](res)}",
                        vertex_labels=labels, title_fontsize=9)
+        for k in range(len(group_results), 4):
+            row, pair = divmod(k, 2)
+            axes[row][2 * pair].axis("off")
+            axes[row][2 * pair + 1].axis("off")
         fig.suptitle(f"Группа «{group}» — {algo_name}",
                      fontsize=15, fontweight="bold", y=0.995)
         plt.tight_layout(rect=[0, 0, 1, 0.95])

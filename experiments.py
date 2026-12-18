@@ -1,5 +1,6 @@
 import os
 import random
+from statistics import median
 import numpy as np
 import matplotlib.pyplot as plt
 import networkx as nx
@@ -19,12 +20,16 @@ def pattern_from_edges(n, edges):
     return A
 
 
+def circulantFromSteps(n, steps):
+    edges = [(vertex, (vertex + step) % n)
+             for vertex in range(n) for step in steps]
+    return pattern_from_edges(n, edges)
+
+
 def create_test_basis():
     """
-    Единый тестовый базис из 12 примеров, сгруппированных по сложности:
-    4 лёгких, 4 средних, 4 больших. В каждой группе есть примеры с равными
-    размерами графов (n = m), в которых может участвовать полиномиальный
-    алгоритм. Каждый элемент: (группа, описание, шаблон, целевой граф).
+    Единый тестовый базис из 15 примеров: 4 лёгких, 4 средних, 4 больших
+    и 3 циркулянтных. Каждый элемент: (группа, описание, шаблон, целевой граф).
     """
     tests = []
 
@@ -48,7 +53,7 @@ def create_test_basis():
     house = pattern_from_edges(5, [(0, 1), (0, 4), (1, 2), (1, 4), (2, 3), (3, 4)])
     tests.append(("Средние", "Треугольник в графе-домике", triangle.copy(), house))
 
-    butterfly = pattern_from_edges(5, [(0, 1), (0, 2), (1, 2), (2, 3), (2, 4)])
+    butterfly = pattern_from_edges(5, [(0, 1), (0, 2), (1, 2), (2, 3), (2, 4), (3, 4)])
     star4 = pattern_from_edges(4, [(0, 1), (0, 2), (0, 3)])
     tests.append(("Средние", "Звезда K1,3 в графе «бабочка» (два треугольника с общей вершиной)",
                   star4, butterfly))
@@ -87,6 +92,20 @@ def create_test_basis():
                             + [(1, 2), (2, 3), (3, 4), (4, 5),
                                (5, 6), (6, 7), (7, 8), (8, 1)])
     tests.append(("Большие", "Звезда K1,4 в колесе W9", k14, w9))
+
+    # --- Циркулянтные ---
+    c5 = circulantFromSteps(5, (1,))
+    c8Steps12 = circulantFromSteps(8, (1, 2))
+    c8Steps13 = circulantFromSteps(8, (1, 3))
+    tests.append(("Циркулянтные", "Цикл C5 в циркулянте C8(1,2)",
+                  c5, c8Steps12))
+
+    permutation = [3, 0, 6, 2, 7, 4, 1, 5]
+    tests.append(("Циркулянтные", "Изоморфизм циркулянта C8(1,2) с перестановкой",
+                  c8Steps12, c8Steps12[np.ix_(permutation, permutation)]))
+
+    tests.append(("Циркулянтные", "Циркулянты C8(1,2) и C8(1,3) (неизоморфны)",
+                  c8Steps12, c8Steps13))
 
     return tests
 
@@ -247,6 +266,43 @@ def benchmark_isomorphism(sizes=(6, 8, 10, 12), p=0.4, repeats=5, seed=5):
               f"{a[4]:>10.2f}{a[5]:>11.2f}{a[6]:>11.2f}")
 
 
+def printTestBasisSummary(repeats=9):
+    print("\nСВОДНАЯ ТАБЛИЦА ПО 15 ТЕСТОВЫМ ПРИМЕРАМ")
+    print("Ш и Ц: число вершин / число рёбер шаблона и цели")
+    print(f"В ячейках алгоритмов: решений / мс (медиана {repeats} запусков поиска)")
+    print("Прочерк означает неприменимость алгоритма Плотникова")
+    print(f"{'№':>2}  {'Пример':<52} {'Ш':>6} {'Ц':>6}"
+          f" {'Ульман':>12} {'VF2':>12} {'Плотников':>12}")
+    print("-" * 108)
+
+    algorithms = (UllmannSubgraphIsomorphism, VF2SubgraphMonomorphism,
+                  PlotnikovIsomorphism)
+    for number, (_, description, pattern, target) in enumerate(create_test_basis(), 1):
+        shortDescription = description
+        if len(shortDescription) > 52:
+            shortDescription = shortDescription[:51] + "…"
+
+        patternInfo = f"{pattern.shape[0]}/{int(np.sum(pattern)) // 2}"
+        targetInfo = f"{target.shape[0]}/{int(np.sum(target)) // 2}"
+        resultCells = []
+        for algorithm in algorithms:
+            matcher = algorithm(pattern, target)
+            if not getattr(matcher, "applicable", True):
+                resultCells.append("—")
+                continue
+
+            timeSamples = []
+            for _ in range(repeats):
+                matcher = algorithm(pattern, target)
+                solutions = matcher.find_all()
+                timeSamples.append(matcher.elapsed * 1000)
+            timeText = f"{median(timeSamples):.2f}".replace(".", ",")
+            resultCells.append(f"{len(solutions)}/{timeText}")
+
+        print(f"{number:>2}  {shortDescription:<52} {patternInfo:>6} {targetInfo:>6}"
+              f" {resultCells[0]:>12} {resultCells[1]:>12} {resultCells[2]:>12}")
+
+
 def format_vf2_trace(trace):
     """Возвращает текстовое представление трассировки поиска."""
     lines = []
@@ -294,7 +350,7 @@ def show_vf2_trace(test_num):
 def run_tests(algo_cls, only=None):
     """
     Прогон тестового базиса одним алгоритмом: текстовый вывод по каждому тесту
-    и одна сводная картинка со всеми 12 примерами.
+    и сводная картинка для каждой группы примеров.
     only - множество номеров тестов (по умолчанию все).
     """
     tests = create_test_basis()
@@ -350,7 +406,7 @@ def run_tests(algo_cls, only=None):
 
         if solutions:
             print("Найденные отображения (вершина шаблона -> вершина целевого графа):")
-            shown = solutions[:5]
+            shown = solutions[:15]
             for sol_num, mapping in enumerate(shown, 1):
                 print(f"  Решение {sol_num}: {mapping}")
 
@@ -371,13 +427,7 @@ def run_tests(algo_cls, only=None):
     visualize_basis_overview(overview, algo_cls.__name__)
 
 if __name__ == "__main__":
-    compare_algorithms()
-    #stress_test()
-    benchmark()
-    ablation_refinement()
-    benchmark_isomorphism()
-    # Все три алгоритма прогоняются по единому базису из 12 примеров
-    # (4 лёгких, 4 средних, 4 больших) - чтобы результаты можно было сравнивать.
+    # Все три алгоритма прогоняются по единому базису из 15 примеров.
     for algo in (UllmannSubgraphIsomorphism, VF2SubgraphMonomorphism,
                  PlotnikovIsomorphism):
         run_tests(algo)
@@ -430,4 +480,17 @@ if __name__ == "__main__":
     
     if len(solutions) > 3:
         print(f"  ... и ещё {len(solutions) - 3} решений")
+
+    print("\n" + "=" * 70)
+    print("ТАБЛИЦЫ ДЛЯ СРАВНИТЕЛЬНОГО АНАЛИЗА")
+    print("=" * 70)
+    print("\nУзлы поиска на тестовом базисе")
+    compare_algorithms()
+    print("\nСлучайные целевые графы")
+    benchmark()
+    print("\nВлияние процедуры уточнения")
+    ablation_refinement()
+    print("\nЗадача изоморфизма")
+    benchmark_isomorphism()
+    printTestBasisSummary()
 

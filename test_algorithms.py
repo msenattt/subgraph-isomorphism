@@ -12,7 +12,7 @@ ALGORITHMS = [UllmannSubgraphIsomorphism, VF2SubgraphMonomorphism, PlotnikovIsom
 algo_ids = lambda a: a.__name__
 
 # Число решений для тестового базиса (в том же порядке, что в create_test_basis)
-EXPECTED_COUNTS = [6, 6, 0, 24, 6, 24, 0, 84, 204, 16, 48, 1680]
+EXPECTED_COUNTS = [6, 6, 0, 24, 6, 24, 0, 84, 204, 16, 48, 1680, 240, 16, 0]
 CASES = list(zip(create_test_basis(), EXPECTED_COUNTS))
 CASE_IDS = [f"test{i}" for i in range(1, len(CASES) + 1)]
 
@@ -71,9 +71,9 @@ def test_random_pairs(seed):
 # У PlotnikovIsomorphism дерево строится только при n = m; при n < m узлов нет
 # (алгоритм неприменим), при нарушении необходимых условий поиск не запускается.
 EXPECTED_NODES = {
-    "UllmannSubgraphIsomorphism": [16, 10, 1, 58, 16, 42, 1, 296, 521, 121, 321, 2082],
-    "VF2SubgraphMonomorphism":    [16, 10, 4, 58, 18, 42, 7, 446, 529, 121, 321, 2082],
-    "PlotnikovIsomorphism":       [16, 0, 0, 0, 0, 0, 1, 0, 0, 121, 321, 0],
+    "UllmannSubgraphIsomorphism": [16, 10, 1, 58, 16, 42, 1, 296, 521, 121, 321, 2082, 553, 121, 1],
+    "VF2SubgraphMonomorphism":    [16, 10, 4, 58, 18, 42, 7, 446, 529, 121, 321, 2082, 617, 137, 9],
+    "PlotnikovIsomorphism":       [16, 0, 0, 0, 0, 0, 1, 0, 0, 121, 321, 0, 0, 137, 1],
 }
 
 
@@ -182,13 +182,14 @@ def test_plotnikov_vs_exact_on_isomorphism(seed):
 # --- Структура тестового базиса ---
 
 def test_basis_structure():
-    """Базис: 12 примеров по группам сложности (4/4/4), в каждой группе
-    есть примеры с равными размерами графов (n = m) для полиномиального алгоритма."""
+    """Базис: 15 примеров по группам (4/4/4/3), в каждой группе
+    есть примеры с равными размерами графов (n = m) для алгоритма Плотникова."""
     tests = create_test_basis()
     groups = {}
     for group, _, pattern, target in tests:
         groups.setdefault(group, []).append(pattern.shape[0] == target.shape[0])
-    assert list(groups) == ["Лёгкие", "Средние", "Большие"]
+    assert len(EXPECTED_COUNTS) == len(tests)
+    assert list(groups) == ["Лёгкие", "Средние", "Большие", "Циркулянтные"]
+    assert [len(flags) for flags in groups.values()] == [4, 4, 4, 3]
     for group, flags in groups.items():
-        assert len(flags) == 4, group
         assert 1 <= sum(flags) <= 2, group
